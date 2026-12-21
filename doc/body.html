@@ -1,0 +1,328 @@
+<!--PAGE id="top"-->
+<div class="aibox" role="note">This Article is AI Generated</div>
+<header><div><div class="kicker">A companion to Weights in Motion</div><h1>Weights with Error Bars</h1><span class="subbox">Bayesian Portfolios in <span class="g">q/KDB+</span></span>
+<div class="byline">rohanshiloh@outlook.com</div></div>
+<div class="meta">KDB-X Community Edition<br>~/Code/bayes-portfolio<br>ten names · daily returns · known truth<br><button class="btn" id="themebtn" type="button">Theme: auto</button></div></header>
+<p class="abstract"><i>Weights in Motion</i> took the expected returns μ and the covariance Σ as known, and had OSQP return one set of weights. Nobody knows μ or Σ. Here both are estimated from two years of daily returns, the uncertainty is kept as a posterior, and the optimiser is run once for each of a thousand draws from it. The weights then come back with error bars, and the error bars are wide: the average 90% band spans {{a3.width p0}} points of the book, and not one of the ten positions is held in every draw. The optimiser's own forecast is a Sharpe ratio of {{a3.srClaim f2}}; the true figure, known because the data are simulated, is {{a3.srSample f2}}. The second half is about what to do: priors, Black–Litterman views, averaging over the posterior, a fat-tailed likelihood, and a no-trade rule read off the bands.</p>
+<nav class="toc" id="contents" aria-label="Contents">
+<div><h4><a href="#slowly">Explained Slowly</a></h4><ol><li><a href="#s-one"><span class="tn">①</span>One Asset</a></li><li><a href="#s-prior"><span class="tn">②</span>A Prior and a Posterior</a></li><li><a href="#s-two"><span class="tn">③</span>Two Assets, One Weight</a></li></ol></div>
+<div><h4><a href="#break">Why Optimizers Break</a></h4><ol><li><a href="#b-max"><span class="tn">1</span>Error Maximization</a></li><li><a href="#b-mu"><span class="tn">2</span>μ Is the Hard Part</a></li></ol></div>
+<div><h4><a href="#model">The Model</a></h4><ol><li><a href="#m-flow"><span class="tn">1</span>Prior, Data, Posterior</a></li><li><a href="#m-niw"><span class="tn">2</span>Normal–Inverse-Wishart</a></li><li><a href="#m-pred"><span class="tn">3</span>The Predictive</a></li><li><a href="#m-t"><span class="tn">4</span>Student-t</a></li></ol></div>
+<div><h4><a href="#bl">Black–Litterman as Bayes</a></h4><ol><li><a href="#bl-prior"><span class="tn">1</span>The Market as Prior</a></li><li><a href="#bl-views"><span class="tn">2</span>Views as Data</a></li></ol></div>
+<div><h4><a href="#three">Posterior to Weights</a></h4><ol><li><a href="#t-three"><span class="tn">1</span>Three Ways</a></li><li><a href="#t-delta"><span class="tn">2</span>What Averaging Does</a></li></ol></div>
+<div><h4><a href="#run">Run It</a></h4><ol><li><a href="#r-files"><span class="tn">01</span>The Files</a></li><li><a href="#r-run"><span class="tn">02</span>Three Commands</a></li><li><a href="#r-checks"><span class="tn">03</span>The Checks</a></li><li><a href="#r-hdb"><span class="tn">04</span>Your HDB</a></li></ol></div>
+<div><h4><a href="#labs">Labs: the Posterior</a></h4><ol><li><a href="#lab-a1"><span class="tn">A1</span>One Asset, Updated</a></li><li><a href="#lab-a2"><span class="tn">A2</span>Ten Assets, Drawn</a></li><li><a href="#lab-a3"><span class="tn">A3</span>Error Bars on Weights</a></li></ol></div>
+<div><h4><a href="#lab-b1">Labs: the Allocation</a></h4><ol><li><a href="#lab-b1"><span class="tn">B1</span>Black–Litterman</a></li><li><a href="#lab-b2"><span class="tn">B2</span>Bayes-Robust Weights</a></li><li><a href="#lab-b3"><span class="tn">B3</span>Fat Tails</a></li></ol></div>
+<div><h4><a href="#lab-c1">Labs: in Use</a></h4><ol><li><a href="#lab-c1"><span class="tn">C1</span>Shrinkage as a Prior</a></li><li><a href="#lab-c2"><span class="tn">C2</span>Rebalance or Not</a></li></ol></div>
+<div><h4><a href="#wrong">Ten Ways It Goes Wrong</a></h4><ol><li><a href="#wrong"><span class="tn">·</span>The List</a></li></ol></div>
+<div><h4><a href="#rules">Five Rules</a></h4><ol><li><a href="#rules"><span class="tn">·</span>The Rules</a></li><li><a href="#next"><span class="tn">→</span>What Comes Next</a></li></ol></div>
+<div><h4><a href="#source">Source</a></h4><ol><li><a href="#source"><span class="tn">q</span>The Code</a></li><li><a href="#references"><span class="tn">¶</span>References</a></li></ol></div>
+</nav>
+
+<!--PAGE id="slowly"-->
+<h2>Bayesian Portfolios, Explained Slowly</h2>
+<p class="lead"><span class="mnote"><b>Who this is for.</b> Anyone comfortable with returns and volatility who has not met a posterior before. <a href="#model">The Model</a> says it again with the mathematics.</span>An optimiser needs to know what each asset will earn. Nobody can tell it. What you can give it is an estimate, and an estimate has a spread. This section follows that spread from one asset to one weight.</p>
+<h3 id="s-one"><span class="n">①</span>One Asset</h3>
+<p>Take a stock with 20% annual volatility. You watch it for two years and it returns 9% a year on average. How sure are you about the 9%? The standard error of an average return is the volatility divided by the square root of the years, so it is 20%/√2 = 14%. Two years of data say "9%, give or take 14". The stock's true expected return could easily be zero.</p>
+<p><span class="mnote"><b>Daily data do not help.</b> Cutting two years into 504 days gives a sharp estimate of volatility but leaves the mean where it was. Only the first and last price enter an average log return.</span>Waiting helps slowly. To get the give-or-take down to 2% you need 100 years.<!--FN Merton (1980) made this point for the market as a whole: the precision of a mean depends on the calendar length of the sample, not on how often it is observed, while the precision of a variance improves with the number of observations.--></p>
+<h3 id="s-prior"><span class="n">②</span>A Prior and a Posterior</h3>
+<p>You knew something before you looked. Stocks like this one have earned about 6% a year over the risk-free rate, and few have earned 25%. Write that down as a belief with its own give-or-take, say 6% ± 5%. That is the <i>prior</i>. Now average the prior and the data, giving each a say in proportion to how sharp it is. The data say 9 ± 14 and the prior says 6 ± 5, so the prior gets most of the vote, and the answer is about 6.3 ± 4.7. That is the <i>posterior</i>: still uncertain, less than either source alone.</p>
+<h3 id="s-two"><span class="n">③</span>Two Assets, One Weight</h3>
+<p>Now split your money between two stocks, each with 20% volatility and a correlation of 0.5. If they have the same expected return, the best split is half and half. If one is expected to earn more, the optimiser tilts towards it. At a risk aversion of 3, every 1% of expected-return difference moves the weight by {{s.slope f1}} points.<!--FN For two assets with equal volatility σ and correlation ρ, the best weight in the first is ½ + (μ₁ − μ₂) / (2δσ²(1 − ρ)). With δ = 3, σ = 20% and ρ = 0.5 the divisor is 0.12.--></p>
+<p><span class="mnote"><b>The whole paper in one line.</b> The optimiser multiplies an error of 14% by a factor of eight, then reports the result to four decimal places.</span>And how well do you know that difference? After two years, to within ±{{s.gapSd p0}}. So the weight is known to within ±{{s.wSd p0}} points, for a number that should lie between 0 and 100. Getting it to ±10 points would take {{s.years f0}} years of data.</p>
+<!--FIG slow-->
+
+<!--PAGE id="break"-->
+<h2>Why Point Estimates Break Optimizers</h2>
+<h3 id="b-max"><span class="n">1</span>Error Maximization</h3>
+<p class="lead"><span class="mnote"><b>The name.</b> Michaud (1989) called mean–variance optimisers "estimation-error maximizers".</span>An optimiser looks for assets with high expected return, low variance and low correlation to the rest. An asset gets a high <i>estimated</i> return either because it is good or because its error was positive, and the optimiser cannot tell which. It buys the largest positive errors, sells the largest negative ones, and puts the biggest weights where the estimates are most wrong.</p>
+<p>The ten simulated names of the labs show it. Their true means run from about 2½% to 8% a year, and two years of data were drawn from them. The plain optimiser, given the sample mean and covariance, holds {{a3.swNames d}} of the ten and puts {{b1.maxSample p0}}% of the book in one. It expects a Sharpe ratio of {{a3.srClaim f2}}. Scored against the truth, that portfolio has {{a3.srSample f2}}. The best possible book has {{a3.srTruth f2}}.</p>
+<h3 id="b-mu"><span class="n">2</span>μ Is the Hard Part</h3>
+<p><span class="mnote"><b>An older result.</b> Chopra &amp; Ziemba (1993) found errors in means roughly ten times as costly as errors in variances. The ratio depends on risk aversion: the more averse the investor, the less the means matter.</span>Both inputs are estimated from the same 500 days, but not equally well. Averaged over the ten names, the posterior standard deviation of an expected return is {{a2.relErrMu f1}} times the true expected return. The posterior standard deviation of a volatility is {{a2.relErrVol p1}}% of that volatility.</p>
+<p>Lab A3 turns this into weights. Draw only μ from the posterior, holding Σ at its mean, and the average draw moves {{a3.distMu p0}}% of the book away from the point solution. Draw only Σ, holding μ, and it moves {{a3.distSig p0}}%. Almost all of the uncertainty in a long-only book with a return forecast is uncertainty about μ.<!--FN This is for ten names and 500 days. With 500 names and 500 days the sample covariance is singular or nearly so, and Σ becomes a serious problem of its own. That is the case Ledoit and Wolf's estimator was built for (Lab C1).--></p>
+
+<!--PAGE id="model"-->
+<h2>The Model</h2>
+<h3 id="m-flow"><span class="n">1</span>Prior, Data, Posterior</h3>
+<!--FIG flow-->
+<p class="lead"><span class="mnote"><b>Notation.</b> This paper uses the Bayesian literature's w, μ, Σ and δ. <i>Weights in Motion</i> uses Barra's h, α, V and λ. The two risk aversions differ by a factor of two: it minimises λ h′Vh, this paper (δ/2) w′Σw, so δ = 2λ.</span>Daily returns are independent draws from one normal distribution, with unknown mean vector and covariance matrix:</p>
+<div class="eq">\[ r_t \mid \mu, \Sigma \;\sim\; N(\mu, \Sigma), \qquad t = 1, \dots, n \]</div>
+<h3 id="m-niw"><span class="n">2</span>Normal–Inverse-Wishart</h3>
+<p>The prior is chosen so that the posterior has the same form. Σ is inverse-Wishart, and μ given Σ is normal with a covariance proportional to Σ:</p>
+<div class="eq">\[ \Sigma \sim IW(\nu_0, S_0), \qquad \mu \mid \Sigma \sim N\!\left(m_0, \tfrac{1}{k_0}\Sigma\right) \]</div>
+<p><span class="mnote"><b>Read k₀ as days.</b> k₀ = 125 says: I am as sure of my prior mean as if I had seen it in 125 days of data. ν₀ − N − 1 plays the same part for the covariance. In the labs it is 10 days.</span>Then the posterior is again normal–inverse-Wishart, with four updated parameters. Write \(\bar r\) for the sample mean and \(S\) for the sum of squared deviations:</p>
+<div class="eq">\[ k_n = k_0 + n, \qquad \nu_n = \nu_0 + n, \qquad m_n = \frac{k_0 m_0 + n \bar r}{k_0 + n} \]</div>
+<div class="eq">\[ S_n = S_0 + S + \frac{k_0 n}{k_0 + n} (\bar r - m_0)(\bar r - m_0)^{\top}, \qquad E[\Sigma \mid r] = \frac{S_n}{\nu_n - N - 1} \]</div>
+<p>The posterior mean \(m_n\) is a weighted average of the prior mean and the sample mean, weighted by days. No sampling is needed.<!--FN Derivations are in Gelman et al., Bayesian Data Analysis, section 3.6. The conjugate form has one restriction worth knowing: it ties the uncertainty about μ to Σ, so you cannot say "I know the mean of this asset better than its volatility suggests". Black–Litterman's Ω lifts it.--></p>
+<h3 id="m-pred"><span class="n">3</span>The Predictive</h3>
+<p>The next day's return is uncertain twice: the market is random, and the parameters are unknown. Averaging the normal over the posterior gives the <i>posterior predictive</i>, a multivariate Student-t with \(\nu_n - N + 1\) degrees of freedom. Its covariance over one day is \(E[\Sigma \mid r]\,(1 + 1/k_n)\): with k<sub>n</sub> = {{a2.kn d}}, a correction of 0.16%, and nothing anyone would notice.</p>
+<p><span class="mnote"><b>Why it grows.</b> Daily shocks are independent, so their variance adds up like H. An error in μ is the same error every day, so it adds up like H². Barberis (2000) works through what this does to long-horizon investors.</span>Over a holding period of H days it is another matter:</p>
+<div class="eq">\[ \mathrm{Cov}\!\left(\textstyle\sum_{h=1}^{H} r_{n+h} \,\middle|\, r\right) = H \left(1 + \frac{H}{k_n}\right) E[\Sigma \mid r] \]</div>
+<p>For a one-year horizon the factor is {{b2.scale f2}}. Not knowing μ makes the year {{b2.scale x0}}% more risky, in variance, than the covariance matrix alone says.</p>
+<h3 id="m-t"><span class="n">4</span>Student-t</h3>
+<p>Returns have fatter tails than the normal, and a few violent days can dominate \(\bar r\) and \(S\). The robust alternative replaces the likelihood with a multivariate Student-t with unknown degrees of freedom ν. There is no closed form, so it is sampled with Chapter One's adaptive Metropolis, <code>.mc.am</code>. The prior on μ and the <i>covariance</i> is the same as above, so the normal model is exactly the limit ν → ∞, and any difference in the weights comes from the tails (<a href="#lab-b3">Lab B3</a>).</p>
+
+<!--PAGE id="bl"-->
+<h2>Black–Litterman as Bayes</h2>
+<h3 id="bl-prior"><span class="n">1</span>The Market as Prior</h3>
+<p class="lead"><span class="mnote"><b>Why not a flat prior?</b> A flat prior on μ gives back the sample mean, and with it every problem of <a href="#break">Why Point Estimates Break Optimizers</a>. Any sensible centre is better. The market portfolio is one that nobody has to defend.</span>Where should a prior for μ come from? Black and Litterman (1992) ran the optimiser backwards. Suppose the market portfolio is the right answer. Which expected returns would make an investor with risk aversion δ choose it?</p>
+<div class="eq">\[ \pi = \delta\, \Sigma\, w_{\mathrm{mkt}}, \qquad \mu \sim N(\pi, \tau\Sigma) \]</div>
+<p>π is the <i>implied return</i>, and it needs no return history at all, only a covariance and the market caps. τ is small (0.05 here) because the implied returns are a belief about the mean, not about a single year's return. If you hold no views, you hold the market. Lab B1 checks that: the weights agree to {{b1.mktErr e}}.</p>
+<h3 id="bl-views"><span class="n">2</span>Views as Data</h3>
+<p>A view is a noisy observation of some combination of the means. "A beats B by 2%" is a row of P with +1 under A and −1 under B, and 0.02 in Q. The stated uncertainty goes in Ω:</p>
+<div class="eq">\[ Q = P\mu + \varepsilon, \qquad \varepsilon \sim N(0, \Omega) \]</div>
+<p>That is a normal prior and a normal likelihood, so the posterior mean is their precision-weighted average:</p>
+<div class="eq">\[ \mu_{BL} = \left[(\tau\Sigma)^{-1} + P^{\top}\Omega^{-1}P\right]^{-1} \left[(\tau\Sigma)^{-1}\pi + P^{\top}\Omega^{-1}Q\right] \]</div>
+<p><span class="mnote"><b>In code.</b> <code>.bp.bl</code> uses the equivalent form π + τΣP′(PτΣP′ + Ω)⁻¹(Q − Pπ). It inverts a matrix the size of the number of views, two here, and never Σ.</span>Choosing Ω is the part everyone finds hard. This paper asks for a confidence c between 0 and 1 and sets each view's variance to (1 − c)/c times the prior variance of that same combination.<!--FN With c = ½ for every view this is He and Litterman's (1999) choice, Ω = diag(PτΣP′). The scaling by confidence is the closed form usually credited to Idzorek's (2005) method; PyPortfolioOpt implements the same formula.--> At c = ½ a lone view lands halfway between the prior and the statement; at c = 0.65 it goes 65% of the way.</p>
+<!--FIG blend-->
+
+<!--PAGE id="three"-->
+<h2>From Posterior to Weights</h2>
+<h3 id="t-three"><span class="n">1</span>Three Ways</h3>
+<p class="lead">A posterior is not a portfolio. There are three ways to get from one to the other, and they answer different questions.</p>
+<div class="scroll"><table class="wrap"><thead><tr><th>Way</th><th>What is solved</th><th>What it gives</th><th>In <code>bayes.q</code></th></tr></thead><tbody>
+<tr><td><b>Plug in</b></td><td>One QP at the posterior mean of μ and Σ</td><td>One set of weights. Uses the prior, forgets the uncertainty</td><td><code>.bp.point</code></td></tr>
+<tr><td><b>Average the utility</b></td><td>One QP at the predictive mean and covariance</td><td>One set of weights: the Bayes decision for a mean–variance investor</td><td><code>.bp.pred</code>, <code>.bp.solve</code></td></tr>
+<tr><td><b>Solve per draw</b></td><td>One QP for each draw of (μ, Σ)</td><td>A distribution of weights: bands, and the share of draws that hold a name</td><td><code>.bp.wts</code>, <code>.bp.band</code></td></tr>
+</tbody></table></div>
+<p><span class="mnote"><b>Michaud's version.</b> His resampled efficiency draws new return histories rather than posterior draws, then averages the optimal weights in the same way. With a weak prior the two are close.</span>Averaging the per-draw weights makes a portfolio too, and it is the resampled portfolio of Michaud (1998). It is the average of the optimal decisions, not the optimal decision under the average. Only the second maximises expected utility. Which does better in practice has been argued over for years.<!--FN Harvey, Liechty and Liechty (2008) replay an earlier contest that the resampling player had won, change the algorithm the Bayesian player uses, and get sharply different results.--> Lab B2 runs both.</p>
+<h3 id="t-delta"><span class="n">2</span>What Averaging Does</h3>
+<p>Something easily missed: under the conjugate prior, the second way is the first way with a different risk aversion. The predictive covariance is a multiple of \(E[\Sigma \mid r]\), and a multiple of Σ can be absorbed into δ:</p>
+<div class="eq">\[ \max_w \; w^{\top} m_n - \frac{\delta}{2}\left(1 + \frac{H}{k_n}\right) w^{\top} E[\Sigma \mid r]\, w \]</div>
+<p>So a one-year investor who admits to not knowing μ behaves like one who knows it and has a risk aversion of 3 × {{b2.scale f2}} = 4.2. The robust book moves towards minimum variance, and that is the only direction it can move. To shrink the names you know least about by more than the rest, you need a prior that is not proportional to Σ, or the per-draw weights.</p>
+
+<!--PAGE id="run"-->
+<h2>Run It</h2>
+<h3 id="r-files"><span class="n">01</span>The Files</h3>
+<div class="scroll"><table class="wrap"><thead><tr><th>File</th><th>What it is</th></tr></thead><tbody>
+<tr><td><code>bayes.q</code></td><td>The library, <code>.bp</code>: posterior, draws, solver, Black–Litterman, Ledoit–Wolf, Student-t, backtests</td></tr>
+<tr><td><code>dump.q</code></td><td>Every lab. Writes <code>bench/*.csv</code> and <code>bayesData.txt</code>, and compares each number with the mirror's</td></tr>
+<tr><td><code>hdb.q</code></td><td>Trades in your HDB → daily bars → a returns matrix</td></tr>
+<tr><td><code>mirror.py</code></td><td><code>bayes.q</code> in NumPy, function for function, on the same random stream</td></tr>
+<tr><td><code>bayes_check.py</code></td><td>The results against PyMC, PyPortfolioOpt, cvxpy and scikit-learn, through PyKX</td></tr>
+<tr><td><code>build.py</code></td><td>Draws the charts from the CSVs and fills in every number on this page</td></tr>
+<tr><td><code>qp.q</code>, <code>mcmc.q</code></td><td>From <i>Weights in Motion</i> and <i>MCMC Chapter One</i>, unchanged</td></tr>
+</tbody></table></div>
+<h3 id="r-run"><span class="n">02</span>Three Commands</h3>
+<p>The OSQP shim is the one built for <i>Weights in Motion</i>. <code>bayes.q</code> looks for it at <code>~/Code/port-opt-stack/c/qosqp.so</code>; set <code>QOSQP</code> to use another.</p>
+<div class="code"><pre>cd ~/Code/bayes-portfolio && q dump.q                   # every lab; ends with the number of checks passed
+cd ~/Code/bayes-portfolio && python3 bayes_check.py     # against the other libraries
+cd ~/Code/bayes-portfolio && python3 build.py           # redraw this page from q's CSVs</pre></div>
+<h3 id="r-checks"><span class="n">03</span>The Checks</h3>
+<p><span class="mnote"><b>Where these numbers come from.</b> The figures on this page were last filled from: <b>{{engine}}</b>. After <code>q dump.q</code> and <code>python3 build.py</code> this line names q.</span>q and NumPy share one small random number generator, so all labs except B3 should agree to solver tolerance, number by number, and <code>dump.q</code> checks {{nchecks}} of them.<!--FN The generator is Park and Miller's: x → 16807 x mod 2³¹ − 1. It is here because two languages can run it identically, not because it is the best one. B3 uses .mc.am, which draws from q's own generator, so there the comparison is within Monte Carlo error.--> Agreement with a mirror shows the two programs do the same thing, not that the thing is right. <code>bayes_check.py</code> is for that: the posterior against PyMC's NUTS, Black–Litterman against PyPortfolioOpt's <code>BlackLittermanModel</code>, and 100 draws' weights against cvxpy.</p>
+<h3 id="r-hdb"><span class="n">04</span>Your HDB</h3>
+<p>The labs use simulated returns because only then is the true answer known. The same functions take real ones. <code>hdb.q</code> sends one query to the HDB, which returns a row per name per day:</p>
+<div class="code"><pre>q)\l bayes.q
+q)\l hdb.q
+q)b:.hb.bars[5012; `AAPL`MSFT`JPM`XOM; 2024.11.01 2026.11.30]
+q)splits:([] sym:`$(); date:`date$(); factor:`float$())     / fill in: a missed split is a -75% day
+q)r:.hb.rets[b;splits]
+q)o:.bp.open count r`syms
+q)r[`syms]!flip .bp.band .bp.wts[o;.bp.DEL;.bp.draw[.bp.fit r`ret;1000]]   / mean, 5%, 95%, share held</pre></div>
+<p class="warn">Trade prices are not total returns. Dividends are missing, splits must be supplied, and the last print of the day is not the closing auction.</p>
+
+<!--PAGE id="labs"-->
+<h2>Labs</h2>
+<p class="lead"><span class="mnote"><b>The universe.</b> Market betas 0.7 to 1.3, factor volatilities 16%, 6% and 5%, specific volatility 14% to 30%. Returns are over the risk-free rate. No name has any alpha: expected returns come only from factor premia.</span>All labs use ten invented names, A to J, driven by three factors whose loadings and premia are written down in <code>bayes.q</code>. Each lab estimates from simulated returns and is then scored against the truth. The prior is the same throughout: 6% a year for every name, worth 125 days; 25% volatility and a correlation of 0.3, worth 10 days. Risk aversion δ is 3, and every book is long-only and fully invested.</p>
+<div class="lab" id="lab-a1"><div><h3><span class="n">A1</span>One Asset, Updated</h3>
+<p>One asset with 20% volatility, taken as known. The prior is N(6%, 5%²). The true mean is 9%.</p>
+<p>With \(p_0 = 1/s_0^2\) and \(p_n = n/(252\,\sigma^2)\), the posterior mean is the precision-weighted average and its sd is \((p_0+p_n)^{-1/2}\).</p>
+<p class="notice">Measured: the data get as much say as the prior after {{a1.nstar c0}} days, 16 years. After one year the prior still has {{a1.pw252 p0}}% of the weight, and after ten, {{a1.pw2520 p0}}%. At two years the sample mean was {{a1.samp504 P1}}% and the posterior mean {{a1.mean504 P1}}%.</p></div>
+<div><div class="code"><pre>q)s:0.2; m0:0.06; s0:0.05                  / annual vol; the prior
+q).bp.s:42; r:(0.09%252)+(s%sqrt 252f)*.bp.nrm 25200
+q)p0:1%s0*s0
+q)post:{[n] pn:n%252*s*s;                  / precision of n days
+    (((p0*m0)+pn*252*avg n#r)%p0+pn; 1%sqrt p0+pn; p0%p0+pn)}
+q)post each 252 504 2520 25200             / mean; sd; the prior's weight</pre></div></div></div>
+<!--FIG a1-->
+<p>The sample mean's own error starts far above the prior's and meets it at 16 years. Until then the posterior is mostly the prior. This is the normal condition of portfolio work.</p>
+
+<!--PAGE id="lab-a2"-->
+<div class="lab"><div><h3><span class="n">A2</span>Ten Assets, Drawn</h3>
+<p>The normal–inverse-Wishart posterior from 500 days of the ten names, then 1,000 draws of (μ, Σ) from it.</p>
+<p>The draws use Bartlett's construction. Fill a lower-triangular A with square roots of chi-squares on the diagonal, ν, ν − 1, …, and standard normals below it. Then AA′ is a standard Wishart, and with C the Cholesky factor of S<sub>n</sub>,</p>
+<p>\( Z = C A^{-\top}, \quad \Sigma = ZZ^{\top}, \quad \mu = m_n + Zz/\sqrt{k_n} \)</p>
+<p class="notice">Measured: k<sub>n</sub> = {{a2.kn d}}, ν<sub>n</sub> = {{a2.nun d}}. The average of the drawn Σ is within {{a2.sigErrPct p1x}}% of the closed form in every entry. The largest gap among the ten means is {{a2.muErrMax f1}} Monte Carlo standard errors.</p></div>
+<div><div class="code"><pre>.bp.niw:{[r;m0;k0;nu0;S0]
+  n:count r; rb:avg r; d:r-\:rb; e:rb-m0; kn:k0+n;
+  `m`k`nu`S`n`rb!(((k0*m0)+n*rb)%kn; kn; nu0+n;
+    S0+(flip[d] mmu d)+((k0*n)%kn)*e*\:e; n; rb)};</pre></div>
+<div class="code"><pre>q).bp.s:7; R:.bp.sim 500                  / 500 days, 10 names
+q)p:.bp.fit R                             / .bp.niw under the labs' prior
+q)252*p`m                                 / posterior mean, a year
+q)sqrt 252*(.bp.esig p)@'til 10           / posterior volatilities
+q)D:.bp.draw[p;1000]                      / `mu`Sig: 1,000 of each
+q)max max abs -1+(avg D`Sig)%.bp.esig p   / small: draws match the closed form</pre></div></div></div>
+<!--TABLE a2-->
+<p><span class="mnote"><b>Two halves of the draw.</b> <code>.bp.std</code> makes A⁻ᵀ and z, which do not depend on the data. <code>.bp.push</code> maps them through a posterior. Labs B2 and C2 make them once and push them through every date, so a band moves when the data move and not because the dice were rolled again.</span>The volatilities are within a few points of the truth. The means are not close to anything: name A's posterior mean is {{a2.muA P1}}% with a standard deviation of {{a2.sdA p0}}%.</p>
+
+<!--PAGE id="lab-a3"-->
+<div class="lab"><div><h3><span class="n">A3</span>Error Bars on Weights</h3>
+<p>For each of the 1,000 draws, solve the long-only, fully invested problem. Then read each name's 5% and 95% quantiles, and the share of draws that hold it at all (above 0.1%).</p>
+<p>The sparsity pattern never changes, so this is one OSQP setup and 1,000 updates.</p>
+<p class="notice">Measured: the average band is {{a3.width p0}} points wide. All ten bands reach zero: no name is held in 95% of the draws, and the most often held, G, appears in {{a3.heldG p0}}%. The average draw's book differs from the point solution by {{a3.dist p0}}% of its weight.</p></div>
+<div><div class="code"><pre>q)o:.bp.open 10                           / one solver, set up once
+q)W:.bp.wts[o;.bp.DEL;D]                  / 1,000 solves: draws x names
+q)b:.bp.band W                            / mean; 5%; 95%; share held
+q)([] name:.bp.NM; w:.bp.point[o;.bp.DEL;p]; lo:b 1; hi:b 2; held:b 3)
+q)avg sum each W>0.001                    / names held per draw</pre></div>
+<div class="code"><pre>/ which input is to blame? draw one, hold the other at its mean
+q)S:252*.bp.esig p; w:.bp.point[o;.bp.DEL;p]
+q)dist:{0.5*sum abs x-y}[w]
+q)avg dist each .bp.solve[o;.bp.DEL;;S] each 252*D`mu
+q)avg dist each .bp.solve[o;.bp.DEL;252*p`m] each 252*D`Sig</pre></div></div></div>
+<!--FIG bands-->
+<p><span class="mnote"><b>Which positions are real?</b> By the 95% standard, none. That is not a fault in the method. It is what two years of returns, with no other information, can tell you about ten stocks.</span>The point solution holds {{a3.ptNames d}} names: G at {{a3.ptG p0}}%, F at {{a3.ptF p0}}% and E at {{a3.ptE p0}}%. The bands on G and F run from nothing to nearly everything. A typical draw holds only {{a3.names f1}} names, but often different ones.<!--FN The share of draws holding a name is not the probability that the name is a good investment. It is the probability, under this model and prior, that the optimal long-only book at δ = 3 contains it. Change δ or the constraints and the shares change too.--></p>
+<p>The bands can also miss. J should be a third of the book and D a twentieth, and almost no draw holds either, because both had bad luck in these 500 days and the long-only limit turns "a little too low" into "not at all". A 90% band is a statement about the posterior, not a promise to contain the right answer for every name in every sample.</p>
+<!--FIG frontier-->
+
+<!--PAGE id="lab-b1"-->
+<div class="lab"><div><h3><span class="n">B1</span>Black–Litterman</h3>
+<p>Market weights from caps, a covariance from the same 500 days, and two views: A beats B by 2%, with confidence 0.5, and C returns 5%, with confidence 0.65.</p>
+<p class="notice">Measured: with no views the optimiser returns the market portfolio. With them it moves {{b1.act p0}}% of the book. Mean–variance on the sample mean sits {{b1.actSample p0}}% away from the market.</p>
+<p class="warn">"C returns 5%" sounds like a reason to own C. The market-implied return for C is {{b1.piC p1}}%, so the view is bearish, and C's weight goes from {{b1.mC p0}}% to zero.</p></div>
+<div><div class="code"><pre>q)P:(1 -1f,8#0f; 0 0 1f,7#0f)             / A - B;  C
+q)Q:0.02 0.05; conf:0.5 0.65
+q)S:252*.bp.esig p
+q)b:.bp.bl[S;.bp.WM;.bp.DEL;0.05;P;Q;conf]
+q)w0:.bp.solve[o;.bp.DEL;b`pi;S]          / no views: the market
+q)w1:.bp.solve[o;.bp.DEL;b`mu;S]
+q)([] name:.bp.NM; mkt:.bp.WM; implied:b`pi; post:b`mu; w:w1)</pre></div></div></div>
+<!--TABLE b1-->
+<p><span class="mnote"><b>From the tape.</b> With <code>hdb.q</code>, <code>.hb.cap[b;shares]</code> gives the caps from your last close and a dictionary of shares outstanding.</span>The first view started from an implied difference of about zero and ended at {{b1.postAB p1}}%, halfway to the stated 2%. A gains about four points and B loses about four. Every other name moves as well, although nobody expressed a view on it: their expected returns move through the covariance, and C's weight has to go somewhere. That is the appeal of the method. Two opinions change ten weights a little, instead of putting the whole book into two names.<!--FN These weights use Σ in the risk term. The full posterior covariance is Σ + M, where M is what is left of the uncertainty about μ after the views. Using it changes no weight here by more than 1.4 points.--></p>
+
+<!--PAGE id="lab-b2"-->
+<div class="lab"><div><h3><span class="n">B2</span>Bayes-Robust Weights</h3>
+<p>Five rules on the same data. <b>Sample</b>: mean–variance on the sample moments. <b>Posterior mean</b>: plugged in. <b>Robust</b>: the one-year predictive. <b>Michaud</b>: the average of 200 per-draw weights. <b>Equal</b>: 10% each, no estimation at all.</p>
+<p>Estimate on 500 days, hold for 21, roll forward through a held-out year. Then repeat the whole experiment in 100 simulated worlds.</p>
+<p class="notice">Measured: true Sharpe ratio {{b2.true.sample f3}} for the sample rule, {{b2.true.postmean f3}} for the posterior mean, {{b2.true.robust f3}} robust, {{b2.true.michaud f3}} Michaud, {{b2.true.equal f3}} equal weights. The best possible is {{b2.oracle f3}}.</p></div>
+<div><div class="code"><pre>.bp.targets:{[o;s;r] p:.bp.fit r; X:r-\:avg r; n:count r;
+  (.bp.solve[o;.bp.DEL;252*avg r;(252*flip[X] mmu X)%n-1];
+   .bp.point[o;.bp.DEL;p];
+   .bp.solve[o;.bp.DEL] . .bp.pred[p;252];      / one QP
+   avg .bp.wts[o;.bp.DEL;.bp.push[p;s]];        / 200 QPs
+   (o`n)#1%o`n)};</pre></div>
+<div class="code"><pre>q).bp.s:11; s:.bp.std[200;521;10]         / 521 = nu after 500 days
+q).bp.s:1000; b:.bp.bt[o;s;.bp.sim 752]   / one world
+q).bp.RULES!flip b`sr`to`tsr              / held-out; turnover; true</pre></div></div></div>
+<!--TABLE b2-->
+<!--FIG scatter-->
+<p><span class="mnote"><b>One year proves nothing.</b> Across worlds the held-out Sharpe ratio of a fixed rule has a standard deviation of {{b2.srsd f2}}. The differences between rules are under 0.1.</span>In the first world the sample rule came first with {{b2.one.sample f2}} and equal weights came last with {{b2.one.equal f2}}, the reverse of the true order. Even over 100 worlds no rule's held-out Sharpe ratio differs from the sample rule's by two standard errors. Scored against the known truth the ranking is clear: each step away from trusting the estimates helps, and trades less.<!--FN The true Sharpe ratio scores the first set of weights in each world against the μ and Σ that generated it, which removes the luck of the held-out year. Its standard errors are about 0.004 or less.--></p>
+<p>Equal weighting wins here. That agrees with DeMiguel, Garlappi and Uppal (2009), but it is also partly this universe: ten similar names, no alpha, and a true optimum that is itself well spread. Among the rules that use the data, averaging over the draws was the best and traded about half as much. The robust rule's gain is small because, as <a href="#t-delta">What Averaging Does</a> showed, it can only raise risk aversion.</p>
+
+<!--PAGE id="lab-b3"-->
+<div class="lab"><div><h3><span class="n">B3</span>Fat Tails</h3>
+<p>Four names, 500 days, and shocks from a multivariate Student-t with 4 degrees of freedom. The worst single-day move is {{b3.maxabs f0}}%. Fit the normal model and the Student-t, with the same prior.</p>
+<p>Fifteen unknowns: four means, ten for the covariance, one for ν. <code>.mc.am</code> adapts for 30 batches of 1,000 and then keeps 60,000 steps.</p>
+<p class="notice">Measured: ν has posterior median {{b3.nu50 f1}} and 90% interval {{b3.nu05 f1}} to {{b3.nu95 f1}}; the truth is 4. The Student-t's posterior sds for μ are {{b3.sdRatio p0}}% of the normal model's. The point weights differ by {{b3.shift p0}}% of the book.</p></div>
+<div><div class="code"><pre>q).bp.s:5; r:100*.bp.simt[500;4;0 1 2 3]   / percent a day, t with 4 df
+q)a:.bp.p0 4; a:(100*a 0;a 1;a 2;1e4*a 3)  / the prior, in percent
+q)lp:.bp.tpost[r] . a                      / the log posterior
+q)pn:.bp.niw[r] . a                        / the normal model: the start
+q)L:.mc.chol .bp.esig pn
+q)l:@[(raze L) where raze (til 4)>=\:til 4;0 2 5 9;log]
+q)f:.mc.am[lp;(pn`m),l,log 6f;(4#0.02),(10#0.01),0.05;1000;30;60000]
+q)f`acc                                    / near 0.25
+q).mc.qt[0.05 0.5 0.95] 2+exp f[`draws][;14]</pre></div></div></div>
+<!--FIG b3-->
+<p><span class="mnote"><b>Why 80%?</b> The Student-t gives violent days less weight, so the calm days' information about the mean is not drowned out. With ν = 4 and many observations, theory puts the ratio near 79% before the prior is counted.</span>The fat-tailed model knows the means better, and it is the right model for these data. It still leaves the bands about as wide: {{b3.wT p0}} points on average against {{b3.wN p0}}. The long-only weights were already swinging between nothing and everything, and a fifth less noise in μ does not change that.</p>
+<p class="warn">On this sample the Student-t book is further from the true optimum ({{b3.dT p0}}% of the book) than the normal one ({{b3.dN p0}}%). That is one draw of 500 days and no evidence against the model, just as the opposite result would have been no evidence for it.</p>
+
+<!--PAGE id="lab-c1"-->
+<div class="lab"><div><h3><span class="n">C1</span>Shrinkage as a Prior</h3>
+<p>Ledoit and Wolf (2004) pull the sample covariance towards a multiple of the identity:</p>
+<p>\( \hat\Sigma = \psi\, \bar\sigma^2 I + (1-\psi)\, \hat S \)</p>
+<p>An inverse-Wishart prior centred on the same target does the same, with weight</p>
+<p>\( \psi_{IW} = \dfrac{\nu_0 - N - 1}{\nu_0 - N - 1 + n} \)</p>
+<p>So every ψ corresponds to a prior worth \( n\psi/(1-\psi) \) days. The Bayesian sets it beforehand; Ledoit–Wolf reads it from the data, which is what makes it <i>empirical</i> Bayes.</p></div>
+<div><div class="code"><pre>q).bp.s:21; r:.bp.sim 500
+q)l:.bp.lw r
+q)l`psi                                  / the shrinkage weight
+q)500*(l`psi)%1-l`psi                    / the prior it amounts to, in days
+q)10%10+500                              / our inverse-Wishart's weight</pre></div>
+<p class="notice">Measured: over 40 samples ψ falls from {{c1.psi30 p0}}% at 30 days to {{c1.psi500 p1}}% at 500, but the prior it implies stays between {{c1.days1000 f0}} and {{c1.days30 f0}} days throughout. The labs' prior, worth 10 days, was close to what Ledoit–Wolf would have chosen.</p></div></div>
+<!--FIG c1-->
+<!--TABLE c1-->
+<p><span class="mnote"><b>Error, defined.</b> Root-mean-square Frobenius distance from the true Σ, as a percentage of the true Σ's norm, over 40 samples.</span>With ten names, shrinking towards the identity buys almost nothing beyond the shortest windows, and at 60 and 125 days Ledoit–Wolf is slightly worse than the sample covariance. What helps is a better target. The labs' prior, with a common correlation of 0.3, has the lowest error in every row, because the truth has a market factor and the identity does not.<!--FN Ledoit and Wolf's optimality is asymptotic, with the number of names growing along with the number of days. Ten names is far from that setting. They also proposed a constant-correlation target in a separate 2004 paper in the Journal of Portfolio Management.--></p>
+
+<!--PAGE id="lab-c2"-->
+<div class="lab"><div><h3><span class="n">C2</span>Rebalance or Not</h3>
+<p>If the target moves from 40% to 47% and its band runs from 0 to 95%, has anything happened? This rule says no. Keep the band computed when a name last traded, and trade that name only when its target leaves the band. The others scale to fill the book.</p>
+<p>Weekly decisions over three held-out years, 40 worlds, $250m. Each trade pays <i>Anatomy of a Fill</i>'s square-root impact, \( \sigma\sqrt{Q/\mathrm{ADV}} \).</p>
+<p class="notice">Measured: the band trades in {{c2.share.band p0}}% of weeks. Turnover falls from {{c2.to.weekly f1}} to {{c2.to.band f1}} times a year and cost from {{c2.cost.weekly f0}} to {{c2.cost.band f0}} bp. Net Sharpe rises by {{c2.d f2}} ± {{c2.se f2}} (one standard error).</p></div>
+<div><div class="code"><pre>/ inside .bp.pol: fl marks the names to trade
+fl:$[new|k=0; n#1b;  k=2; n#0b;  (tg&lt;q`lo)|tg>q`hi];
+/ they go to target; the rest scale to fit
+nw:?[fl; tg; w*(1-sum tg where fl)%sum w where not fl];</pre></div>
+<div class="code"><pre>.bp.cost:{[dw;sd] q:abs dw;
+  sum q*sd*sqrt (.bp.NAV*q)%.bp.ADV};     / fraction of NAV</pre></div>
+<div class="code"><pre>q).bp.s:5000; x:.bp.rebal[o;s;.bp.sim 1256]
+q).bp.POL!x 0                             / net; turnover; bp; weeks; gross</pre></div></div></div>
+<!--FIG c2-->
+<!--TABLE c2-->
+<p><span class="mnote"><b>The cost model.</b> The impact term has coefficient 1 and ADV is 0.2% of cap. A smaller fund would pay less: cost per dollar falls with the square root of size.</span>Most of the gain is cost not paid. Some is in the gross figures as well: weekly trading follows every wobble in the estimates, and the wobbles are mostly noise. But look at the third row. Never trading at all earns {{c2.net.hold f2}}, and the band's lead over it, {{c2.dBH f2}} ± {{c2.seBH f2}}, is not distinguishable from zero. In a world where the true μ never changes, there is little for rebalancing to do. The band's job is to notice when that stops being true.</p>
+<p>Fig. 10 also shows a weakness. Nearly every band starts at zero, so a target can fall all the way to zero without leaving it. The rule buys on its own evidence, and sells mostly to pay for something else.<!--FN This is the main limit of the lab. The simulated μ and Σ are constant, which favours trading less. With returns whose means drift, a wide band would react late. Testing it there is the first item in What Comes Next.--></p>
+
+<!--PAGE id="wrong"-->
+<h2>Ten Ways It Goes Wrong</h2>
+<ol class="ten">
+<li><b>Reporting one set of weights.</b> "{{a3.ptG p0}}% in G" and "somewhere between 0 and 100% in G" are the same estimate. Only the second says what is known.</li>
+<li><b>Believing the optimiser's forecast.</b> It promised {{a3.srClaim f2}} and was worth {{a3.srSample f2}}. The in-sample Sharpe ratio of an optimised book is biased upwards.</li>
+<li><b>Using finer data to learn μ.</b> Minute bars sharpen Σ. They add nothing to μ, which depends on years.</li>
+<li><b>A one-day predictive.</b> At H = 1 parameter uncertainty adds 1/k<sub>n</sub>, which is nothing. Use the holding period.</li>
+<li><b>Averaging Σ and forgetting the spread of μ.</b> The average utility over draws uses E[Σ] for one year's risk. The predictive covariance also contains the variance of μ, and over a year that is the larger correction.</li>
+<li><b>Mixing annual and daily units.</b> μ scales with time and so does Σ, but volatility scales with its square root, and k<sub>0</sub> counts days. Convert once, at the solver.</li>
+<li><b>Reading a Black–Litterman view without its prior.</b> "C returns 5%" is a sell when the market implies {{b1.piC p0}}%.</li>
+<li><b>Choosing between rules on one backtest.</b> A year's Sharpe ratio has a standard deviation near 1. The differences you care about are near 0.05.</li>
+<li><b>Fresh random draws at every date.</b> The bands then jitter by themselves and trigger trades. Make the standard draws once and reuse them.</li>
+<li><b>Splits and missing days in real data.</b> An unadjusted 4-for-1 split is a −75% return. A filled price is a zero return that never happened. Both go straight into μ and Σ.</li>
+</ol>
+
+<!--PAGE id="rules"-->
+<h2>Five Rules</h2>
+<ol class="ten">
+<li><b>Show the band next to the weight.</b> It costs one solve per draw on a solver that is already set up.</li>
+<li><b>Put your effort into the prior for μ.</b> With two years of data it has most of the influence, whether or not you chose it.</li>
+<li><b>Start from the market, and state views with a confidence.</b> With no views you should hold the benchmark.</li>
+<li><b>Average the decisions when the estimates are weak.</b> In Lab B2 the averaged book had the highest true Sharpe ratio of the four rules that used the data, with about half the turnover.</li>
+<li><b>Trade when the target leaves the band.</b> If the new weight is inside the old weight's error bar, the data have not asked you to trade.</li>
+</ol>
+<h2 id="next">What Comes Next</h2>
+<p><b>Means that move.</b> Every lab here has constant μ and Σ. A state-space model with a drifting mean would test the no-trade band where it could fail, by being late.</p>
+<p><b>More names.</b> At 500 names the inverse-Wishart needs a factor model behind it. <i>Weights in Motion</i> already keeps X, F and Δ apart for the solver; the prior would go on the factor covariance and the specific variances.</p>
+<p><b>The band inside the optimiser.</b> Lab C2 decides whether to trade after solving. The multi-period problem of <i>Weights in Motion</i> could carry the uncertainty and the cost together.</p>
+<p><b>Real returns.</b> <code>hdb.q</code> is ready for the daily bars. With real data there is no truth to score against, so the comparison becomes predictive: which model assigned the next month the higher probability.</p>
+
+<!--PAGE id="source"-->
+<h2>Source</h2>
+<p><button class="btn" id="expandbtn" type="button">Expand all files</button></p>
+<!--SRC-->
+
+<!--PAGE id="references"-->
+<h2>References</h2>
+<div class="refs2">
+<div class="refgroup">Portfolios under uncertainty</div>
+<!--R paper|Black, F. & Litterman, R. (1992). Global Portfolio Optimization. <i>Financial Analysts Journal</i> 48(5), 28–43.-->
+<!--R paper|He, G. & Litterman, R. (1999). The Intuition Behind Black–Litterman Model Portfolios. Goldman Sachs Investment Management.-->
+<!--R paper|Idzorek, T. (2005). A Step-by-Step Guide to the Black–Litterman Model. Ibbotson Associates.-->
+<!--R paper|Michaud, R. (1989). The Markowitz Optimization Enigma: Is "Optimized" Optimal? <i>Financial Analysts Journal</i> 45(1), 31–42.-->
+<!--R book|Michaud, R. (1998). <i>Efficient Asset Management</i>. Harvard Business School Press.-->
+<!--R paper|Jorion, P. (1986). Bayes–Stein Estimation for Portfolio Analysis. <i>Journal of Financial and Quantitative Analysis</i> 21(3), 279–292.-->
+<!--R paper|Chopra, V. & Ziemba, W. (1993). The Effect of Errors in Means, Variances, and Covariances on Optimal Portfolio Choice. <i>Journal of Portfolio Management</i> 19(2), 6–11.-->
+<!--R paper|Barberis, N. (2000). Investing for the Long Run when Returns Are Predictable. <i>Journal of Finance</i> 55(1), 225–264.-->
+<!--R paper|Kan, R. & Zhou, G. (2007). Optimal Portfolio Choice with Parameter Uncertainty. <i>Journal of Financial and Quantitative Analysis</i> 42(3), 621–656.-->
+<!--R paper|Harvey, C., Liechty, J. & Liechty, M. (2008). Bayes vs. Resampling: A Rematch. <i>Journal of Investment Management</i> 6(1), 29–45.-->
+<!--R paper|DeMiguel, V., Garlappi, L. & Uppal, R. (2009). Optimal Versus Naive Diversification. <i>Review of Financial Studies</i> 22(5), 1915–1953.-->
+<!--R review|Avramov, D. & Zhou, G. (2010). Bayesian Portfolio Analysis. <i>Annual Review of Financial Economics</i> 2, 25–47.-->
+<!--R book|Meucci, A. (2005). <i>Risk and Asset Allocation</i>. Springer.-->
+<div class="refgroup">Estimation and computation</div>
+<!--R paper|Merton, R. (1980). On Estimating the Expected Return on the Market. <i>Journal of Financial Economics</i> 8(4), 323–361.-->
+<!--R paper|Ledoit, O. & Wolf, M. (2004). A Well-Conditioned Estimator for Large-Dimensional Covariance Matrices. <i>Journal of Multivariate Analysis</i> 88(2), 365–411.-->
+<!--R book|Gelman, A. et al. (2013). <i>Bayesian Data Analysis</i>, 3rd ed. CRC Press.-->
+<!--R paper|Haario, H., Saksman, E. & Tamminen, J. (2001). An Adaptive Metropolis Algorithm. <i>Bernoulli</i> 7(2), 223–242.-->
+<!--R paper|Stellato, B., Banjac, G., Goulart, P., Bemporad, A. & Boyd, S. (2020). OSQP: An Operator Splitting Solver for Quadratic Programs. <i>Mathematical Programming Computation</i> 12, 637–672.-->
+<div class="refgroup">Companions</div>
+<!--R companion|<a href="https://rohanshiloh.github.io/port-opt-stack/">Weights in Motion</a>: the optimiser, and the OSQP shim used here.-->
+<!--R companion|<a href="https://rohanshiloh.github.io/mcmc-metropolis-hastings/">Markov Chain Monte Carlo, Chapter One</a>: Metropolis–Hastings, and <code>.mc.am</code> (Lab B5).-->
+<!--R companion|<a href="https://rohanshiloh.github.io/exec-tca-stack/">Anatomy of a Fill</a>: the square-root impact that Lab C2 charges.-->
+</div>
