@@ -45,6 +45,8 @@ SIG = (LOAD * FVOL ** 2) @ LOAD.T + np.diag(SVOL ** 2)
 WM = CAP / CAP.sum()
 
 def sim(g, T):
+    with np.errstate(all="ignore"): return _sim(g, T)       # macOS Accelerate's matmul warns spuriously
+def _sim(g, T):
     f = g.nrm(T * 3).reshape(T, 3); e = g.nrm(T * N).reshape(T, N)
     return MU / YR + (f * FVOL / YR ** .5) @ LOAD.T + e * SVOL / YR ** .5
 
@@ -187,7 +189,7 @@ def rebal(r, s, win=500, step=5):
         for k, q in enumerate(st):
             if q["w"] is None: nw, c = tg, 0.; q["lo"], q["hi"] = lo, hi
             else:
-                w = q["w"]; fl = np.ones(N, bool) if k == 0 else np.zeros(N, bool) if k == 2 else (tg < q["lo"]) | (tg > q["hi"])
+                w = q["w"]; fl = np.ones(N, bool) if k == 0 else np.zeros(N, bool) if k == 2 else (tg < q["lo"] - 1e-6) | (tg > q["hi"] + 1e-6)
                 rest = w[~fl].sum()
                 if not fl.any(): nw = w
                 elif rest < 1e-9 or tg[fl].sum() > 1: nw = tg; fl = np.ones(N, bool)

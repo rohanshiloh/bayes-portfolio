@@ -11,6 +11,7 @@ Needs: numpy pymc cvxpy PyPortfolioOpt scikit-learn, and pykx for the q side.
 """
 import sys, os
 import numpy as np
+np.seterr(all="ignore")                                   # macOS Accelerate's matmul warns spuriously
 os.chdir(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, ".")
 import mirror as m
 

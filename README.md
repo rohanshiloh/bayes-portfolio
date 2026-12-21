@@ -43,4 +43,4 @@ Set `QOSQP=/path/to/qosqp` (no extension) to use another. `bayes_check.py --no-q
 | C1 | Ledoit–Wolf as an empirical-Bayes prior |
 | C2 | Trade only when the target leaves the band |
 
-rohanshiloh@outlook.com
+https://rohanshiloh.github.io/bayes-portfolio/

@@ -136,5 +136,6 @@ pt:.bp.point[o;.bp.DEL;p]; sw:.bp.solve[o;.bp.DEL;252*avg R;SS]; tw:.bp.solve[o;
 .d.log:{("FAIL";"PASS")[x`ok],"  ",(16$string x`name),"  q ",(14$.Q.s1 x`got),"  mirror ",(14$.Q.s1 x`val),"  tol ",string x`tol} each .d.C;
 `:bayesData.txt 0: (enlist string .z.P),.d.log,(enlist string[sum .d.C`ok]," of ",string[count .d.C]," pass"),.d.err;
 if[any not .d.C`ok; -1 .d.log where not .d.C`ok];
+-1 "OSQP second attempts: ",string .bp.retries;
 -1 string[sum .d.C`ok]," of ",string[count .d.C]," pass; the full log is bayesData.txt";
 exit `int$0<count[.d.err]+sum not .d.C`ok;

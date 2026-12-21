@@ -76,10 +76,18 @@ if[not `qp in key `; system"l qp.q"];
   P:.qp.csc[n;n;ix[;0];ix[;1];`float$ix[;0]=ix[;1]];
   A:.qp.csc[n+1;n;(n#0),1+til n;(til n),til n;(2*n)#1f];        / row 0: the budget; then one row a name
   `h`n`ix!(.qp.setup[P;n#0f;A;1f,n#0f;1f,n#1f;.bp.S];n;ix)};
+.bp.retries:0;                                                  / solves that needed the second attempt
 .bp.solve:{[o;del;mu;Sig]
   .qp.updmat[o`h;del*Sig ./: o`ix;::]; .qp.update[o`h;neg mu;::;::];
-  r:.qp.solve o`h; if[not `solved=r`status; '"osqp: ",string r`status];
-  0f|r`x};
+  r:.qp.solve o`h;
+  if[not `solved=r`status; r:.bp.retry o];
+  if[not `solved=r`status; '"osqp: ",string r`status];
+  w:0f|r`x; w*w>1e-7};                                           / OSQP's 1e-10s are zeros: a band edge must not hang on them
+/ a few of B2's 240,000 solves stall at eps 1e-9. Start cold, loosen to 1e-7 and let polishing find the exact
+/ active set, then put the settings back for the next solve.
+.bp.retry:{[o] .bp.retries+:1;
+  .qp.warm[o`h;(o`n)#0f;(1+o`n)#0f]; .qp.set[o`h;`eps_abs`eps_rel`max_iter!(1e-7;1e-7;1000000)];
+  r:.qp.solve o`h; .qp.set[o`h;`eps_abs`eps_rel`max_iter!(1e-9;1e-9;100000)]; r};
 .bp.wts:{[o;del;d] .bp.solve[o;del]'[252*d`mu;252*d`Sig]};        / one solve a draw
 .bp.point:{[o;del;p] .bp.solve[o;del;252*p`m;252*.bp.esig p]};      / the posterior mean, plugged in
 / per name: mean, 5% and 95% quantiles, and the share of draws that hold it
@@ -138,7 +146,7 @@ if[not `qp in key `; system"l qp.q"];
 / Lab C2: trade every week / only the names whose target has left the band set when they last traded / never again
 .bp.POL:`weekly`band`hold;
 .bp.pol:{[y;q;k] w:q`w; tg:y`tg; new:0=count w; n:count tg;
-  fl:$[new|k=0; n#1b; k=2; n#0b; (tg<q`lo)|tg>q`hi];
+  fl:$[new|k=0; n#1b; k=2; n#0b; (tg<(q`lo)-1e-6)|tg>1e-6+q`hi];
   if[(any fl)&(1e-9>sum w where not fl)|1<sum tg where fl; fl:n#1b];
   nw:$[not any fl; w; all fl; tg; ?[fl;tg;w*(1-sum tg where fl)%sum w where not fl]];   / the rest scale to fit
   c:$[new;0f;.bp.cost[nw-w;y`sd]]; h:.bp.hold[nw;y`f]; e:h 0;
