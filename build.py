@@ -187,7 +187,7 @@ def main():
     def f(m): fig[0] += 1; return f'<figure id="fig-{m[1]}"><div class="fig">{figs[m[1]]()}</div><figcaption>{CAP[m[1]].replace("<b>", f"<b>Fig. {fig[0]}. ", 1)}</figcaption></figure>'
     b = re.sub(r"<!--FIG (\w+)-->", f, b); b = re.sub(r"<!--TABLE (\w+)-->", lambda m: tables[m[1]](), b)
     b = b.replace("<!--SRC-->", "<div>" + "".join(f'<details class="srcfile" id="src-{n.split(".")[0]}"><summary>{n}<span>{r}</span></summary><div class="code"><pre{" data-lang=" + chr(34) + l + chr(34) if l else ""}>{html.escape(open(n).read().replace("{{", WJ))}</pre></div></details>' for n, r, l in SRC) + "</div>")
-    b = re.sub(r"<!--R (\w+)\|(.*?)-->", lambda m: (no.__setitem__(0, no[0] + 1), f'<div class="refitem"><span class="rtag">[{no[0]}] {m[1]}</span><div>{m[2]}</div></div>')[1], b)
+    b = re.sub(r"<!--R ([\w ]+)\|(.*?)-->", lambda m: (no.__setitem__(0, no[0] + 1), f'<div class="refitem"><span class="rtag">[{no[0]}] {m[1]}</span><div>{m[2]}</div></div>')[1], b)
     used = set()
     def num(m): used.add(m[1]); return fmt(NUM[m[1]], m[2])
     b = re.sub(r"\{\{([\w.]+) (\w+)\}\}", num, b).replace("{{engine}}", open("bench/engine.txt").read().strip()).replace("{{nchecks}}", str(len(rd("expected"))))

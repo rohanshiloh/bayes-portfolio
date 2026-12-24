@@ -9,7 +9,7 @@
 <div><h4><a href="#break">Why Optimizers Break</a></h4><ol><li><a href="#b-max"><span class="tn">1</span>Error Maximization</a></li><li><a href="#b-mu"><span class="tn">2</span>μ Is the Hard Part</a></li></ol></div>
 <div><h4><a href="#model">The Model</a></h4><ol><li><a href="#m-flow"><span class="tn">1</span>Prior, Data, Posterior</a></li><li><a href="#m-niw"><span class="tn">2</span>Normal–Inverse-Wishart</a></li><li><a href="#m-pred"><span class="tn">3</span>The Predictive</a></li><li><a href="#m-t"><span class="tn">4</span>Student-t</a></li></ol></div>
 <div><h4><a href="#bl">Black–Litterman as Bayes</a></h4><ol><li><a href="#bl-prior"><span class="tn">1</span>The Market as Prior</a></li><li><a href="#bl-views"><span class="tn">2</span>Views as Data</a></li></ol></div>
-<div><h4><a href="#three">Posterior to Weights</a></h4><ol><li><a href="#t-three"><span class="tn">1</span>Three Ways</a></li><li><a href="#t-delta"><span class="tn">2</span>What Averaging Does</a></li></ol></div>
+<div><h4><a href="#three">Posterior to Weights</a></h4><ol><li><a href="#t-three"><span class="tn">1</span>Three Ways</a></li><li><a href="#t-delta"><span class="tn">2</span>What the Predictive Does</a></li></ol></div>
 <div><h4><a href="#run">Run It</a></h4><ol><li><a href="#r-files"><span class="tn">01</span>The Files</a></li><li><a href="#r-run"><span class="tn">02</span>Three Commands</a></li><li><a href="#r-checks"><span class="tn">03</span>The Checks</a></li><li><a href="#r-hdb"><span class="tn">04</span>Your HDB</a></li></ol></div>
 <div><h4><a href="#labs">Labs: the Posterior</a></h4><ol><li><a href="#lab-a1"><span class="tn">A1</span>One Asset, Updated</a></li><li><a href="#lab-a2"><span class="tn">A2</span>Ten Assets, Drawn</a></li><li><a href="#lab-a3"><span class="tn">A3</span>Error Bars on Weights</a></li></ol></div>
 <div><h4><a href="#lab-b1">Labs: the Allocation</a></h4><ol><li><a href="#lab-b1"><span class="tn">B1</span>Black–Litterman</a></li><li><a href="#lab-b2"><span class="tn">B2</span>Bayes-Robust Weights</a></li><li><a href="#lab-b3"><span class="tn">B3</span>Fat Tails</a></li></ol></div>
@@ -82,11 +82,11 @@
 <p class="lead">A posterior is not a portfolio. There are three ways to get from one to the other, and they answer different questions.</p>
 <div class="scroll"><table class="wrap"><thead><tr><th>Way</th><th>What is solved</th><th>What it gives</th><th>In <code>bayes.q</code></th></tr></thead><tbody>
 <tr><td><b>Plug in</b></td><td>One QP at the posterior mean of μ and Σ</td><td>One set of weights. Uses the prior, forgets the uncertainty</td><td><code>.bp.point</code></td></tr>
-<tr><td><b>Average the utility</b></td><td>One QP at the predictive mean and covariance</td><td>One set of weights: the Bayes decision for a mean–variance investor</td><td><code>.bp.pred</code>, <code>.bp.solve</code></td></tr>
+<tr><td><b>Use the predictive</b></td><td>One QP at the predictive mean and covariance</td><td>One set of weights: the Bayes decision for a mean–variance investor over the holding period. Averaging the utility w′μ − (δ/2) w′Σw over the draws gives back the plug-in</td><td><code>.bp.pred</code>, <code>.bp.solve</code></td></tr>
 <tr><td><b>Solve per draw</b></td><td>One QP for each draw of (μ, Σ)</td><td>A distribution of weights: bands, and the share of draws that hold a name</td><td><code>.bp.wts</code>, <code>.bp.band</code></td></tr>
 </tbody></table></div>
-<p><span class="mnote"><b>Michaud's version.</b> His resampled efficiency draws new return histories rather than posterior draws, then averages the optimal weights in the same way. With a weak prior the two are close.</span>Averaging the per-draw weights makes a portfolio too, and it is the resampled portfolio of Michaud (1998). It is the average of the optimal decisions, not the optimal decision under the average. Only the second maximises expected utility. Which does better in practice has been argued over for years.<!--FN Harvey, Liechty and Liechty (2008) replay an earlier contest that the resampling player had won, change the algorithm the Bayesian player uses, and get sharply different results.--> Lab B2 runs both.</p>
-<h3 id="t-delta"><span class="n">2</span>What Averaging Does</h3>
+<p><span class="mnote"><b>Michaud's version.</b> His resampled efficiency draws new return histories rather than posterior draws, then averages the optimal weights in the same way. With a weak prior the two are close.</span>Averaging the per-draw weights makes a portfolio too, and it is the resampled portfolio of Michaud (1998). It is the average of the optimal decisions, not the optimal decision under the average. Only the predictive rule maximises expected utility. Which does better in practice has been argued over for years.<!--FN Harvey, Liechty and Liechty (2008) replay an earlier contest that the resampling player had won, change the algorithm the Bayesian player uses, and get sharply different results.--> Lab B2 runs both.</p>
+<h3 id="t-delta"><span class="n">2</span>What the Predictive Does</h3>
 <p>Something easily missed: under the conjugate prior, the second way is the first way with a different risk aversion. The predictive covariance is a multiple of \(E[\Sigma \mid r]\), and a multiple of Σ can be absorbed into δ:</p>
 <div class="eq">\[ \max_w \; w^{\top} m_n - \frac{\delta}{2}\left(1 + \frac{H}{k_n}\right) w^{\top} E[\Sigma \mid r]\, w \]</div>
 <p>So a one-year investor who admits to not knowing μ behaves like one who knows it and has a risk aversion of 3 × {{b2.scale f2}} = 4.2. The robust book moves towards minimum variance, and that is the only direction it can move. To shrink the names you know least about by more than the rest, you need a prior that is not proportional to Σ, or the per-draw weights.</p>
@@ -135,7 +135,7 @@ q)post:{[n] pn:n%252*s*s;                  / precision of n days
     (((p0*m0)+pn*252*avg n#r)%p0+pn; 1%sqrt p0+pn; p0%p0+pn)}
 q)post each 252 504 2520 25200             / mean; sd; the prior's weight</pre></div></div></div>
 <!--FIG a1-->
-<p>The sample mean's own error starts far above the prior's and meets it at 16 years. Until then the posterior is mostly the prior. This is the normal condition of portfolio work.</p>
+<p>The sample mean's own error starts far above the prior's and meets it at 16 years. Until then, with a prior this firm, the posterior is mostly the prior. The labs that follow use a much weaker one.</p>
 
 <!--PAGE id="lab-a2"-->
 <div class="lab"><div><h3><span class="n">A2</span>Ten Assets, Drawn</h3>
@@ -208,7 +208,7 @@ q).bp.RULES!flip b`sr`to`tsr              / held-out; turnover; true</pre></div>
 <!--TABLE b2-->
 <!--FIG scatter-->
 <p><span class="mnote"><b>One year proves nothing.</b> Across worlds the held-out Sharpe ratio of a fixed rule has a standard deviation of {{b2.srsd f2}}. The differences between rules are under 0.1.</span>In the first world the sample rule came first with {{b2.one.sample f2}} and equal weights came last with {{b2.one.equal f2}}, the reverse of the true order. Even over 100 worlds no rule's held-out Sharpe ratio differs from the sample rule's by two standard errors. Scored against the known truth the ranking is clear: each step away from trusting the estimates helps, and trades less.<!--FN The true Sharpe ratio scores the first set of weights in each world against the μ and Σ that generated it, which removes the luck of the held-out year. Its standard errors are about 0.004 or less.--></p>
-<p>Equal weighting wins here. That agrees with DeMiguel, Garlappi and Uppal (2009), but it is also partly this universe: ten similar names, no alpha, and a true optimum that is itself well spread. Among the rules that use the data, averaging over the draws was the best and traded about half as much. The robust rule's gain is small because, as <a href="#t-delta">What Averaging Does</a> showed, it can only raise risk aversion.</p>
+<p>Equal weighting wins here. That agrees with DeMiguel, Garlappi and Uppal (2009), but it is also partly this universe: ten similar names, no alpha, and a true optimum that is itself well spread. Among the rules that use the data, averaging over the draws was the best and traded about half as much. The robust rule's gain is small because, as <a href="#t-delta">What the Predictive Does</a> showed, it can only raise risk aversion.</p>
 
 <!--PAGE id="lab-b3"-->
 <div class="lab"><div><h3><span class="n">B3</span>Fat Tails</h3>
@@ -270,7 +270,7 @@ q).bp.POL!x 0                             / net; turnover; bp; weeks; gross</pre
 <li><b>Believing the optimiser's forecast.</b> It promised {{a3.srClaim f2}} and was worth {{a3.srSample f2}}. The in-sample Sharpe ratio of an optimised book is biased upwards.</li>
 <li><b>Using finer data to learn μ.</b> Minute bars sharpen Σ. They add nothing to μ, which depends on years.</li>
 <li><b>A one-day predictive.</b> At H = 1 parameter uncertainty adds 1/k<sub>n</sub>, which is nothing. Use the holding period.</li>
-<li><b>Averaging Σ and forgetting the spread of μ.</b> The average utility over draws uses E[Σ] for one year's risk. The predictive covariance also contains the variance of μ, and over a year that is the larger correction.</li>
+<li><b>Averaging Σ and forgetting the spread of μ.</b> Averaging the utility over draws uses E[Σ] for one year's risk, which is the plug-in. The predictive covariance also contains the variance of μ, and over a year that is the larger correction.</li>
 <li><b>Mixing annual and daily units.</b> μ scales with time and so does Σ, but volatility scales with its square root, and k<sub>0</sub> counts days. Convert once, at the solver.</li>
 <li><b>Reading a Black–Litterman view without its prior.</b> "C returns 5%" is a sell when the market implies {{b1.piC p0}}%.</li>
 <li><b>Choosing between rules on one backtest.</b> A year's Sharpe ratio has a standard deviation near 1. The differences you care about are near 0.05.</li>
@@ -282,7 +282,7 @@ q).bp.POL!x 0                             / net; turnover; bp; weeks; gross</pre
 <h2>Five Rules</h2>
 <ol class="ten">
 <li><b>Show the band next to the weight.</b> It costs one solve per draw on a solver that is already set up.</li>
-<li><b>Put your effort into the prior for μ.</b> With two years of data it has most of the influence, whether or not you chose it.</li>
+<li><b>Choose the prior for μ on purpose.</b> The labs' prior is weak, about 6% ± 35% a year, and after two years the data still get 80% of the say on the mean. A prior as firm as Lab A1's ±5% would get most of it. Either way it moves the weights, so it should be chosen, not inherited.</li>
 <li><b>Start from the market, and state views with a confidence.</b> With no views you should hold the benchmark.</li>
 <li><b>Average the decisions when the estimates are weak.</b> In Lab B2 the averaged book had the highest true Sharpe ratio of the four rules that used the data, with about half the turnover.</li>
 <li><b>Trade when the target leaves the band.</b> If the new weight is inside the old weight's error bar, the data have not asked you to trade.</li>
