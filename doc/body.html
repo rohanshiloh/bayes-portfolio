@@ -1,6 +1,6 @@
 <!--PAGE id="top"-->
 <div class="aibox" role="note">This Article is AI Generated</div>
-<header><div><div class="kicker">A companion to Weights in Motion</div><h1>Weights with Error Bars</h1><span class="subbox">Bayesian Portfolios in <span class="g">q/KDB+</span></span>
+<header><div><div class="kicker">Part II of the Weights Quartet</div><h1>Weights with Error Bars</h1><span class="subbox">Bayesian Portfolios in <span class="g">q/KDB+</span></span>
 <div class="byline"><a href="https://rohanshiloh.github.io/bayes-portfolio/" style="color:inherit;text-decoration:none">rohanshiloh.github.io/bayes-portfolio</a></div></div>
 <div class="meta">KDB-X Community Edition<br>~/Code/bayes-portfolio<br>ten names · daily returns · known truth<br><button class="btn" id="themebtn" type="button">Theme: auto</button></div></header>
 <p class="abstract"><i>Weights in Motion</i> took the expected returns μ and the covariance Σ as known, and had OSQP return one set of weights. Nobody knows μ or Σ. Here both are estimated from two years of daily returns, the uncertainty is kept as a posterior, and the optimiser is run once for each of a thousand draws from it. The weights then come back with error bars, and the error bars are wide: the average 90% band spans {{a3.width p0}} points of the book, and not one of the ten positions is held in every draw. The optimiser's own forecast is a Sharpe ratio of {{a3.srClaim f2}}; the true figure, known because the data are simulated, is {{a3.srSample f2}}. The second half is about what to do: priors, Black–Litterman views, averaging over the posterior, a fat-tailed likelihood, and a no-trade rule read off the bands.</p>
@@ -288,7 +288,7 @@ q).bp.POL!x 0                             / net; turnover; bp; weeks; gross</pre
 <li><b>Trade when the target leaves the band.</b> If the new weight is inside the old weight's error bar, the data have not asked you to trade.</li>
 </ol>
 <h2 id="next">What Comes Next</h2>
-<p><b>Means that move.</b> Every lab here has constant μ and Σ. A state-space model with a drifting mean would test the no-trade band where it could fail, by being late.</p>
+<p><b>Means that move.</b> Every lab here has constant μ and Σ. <a href="https://rohanshiloh.github.io/hmm-portfolio/"><i>Weights with a Hidden State</i></a>, Part III, lets them switch between a calm regime and a stressed one, fitted by Baum–Welch and filtered bar by bar. <a href="https://rohanshiloh.github.io/bayes-hmm/"><i>Bayesian Weights with a Hidden State</i></a>, Part IV, puts this paper's error bars back on that model: the regimes and their parameters are sampled by Gibbs and FFBS, on Ken French's daily returns. A no-trade band could still fail there by being late, and that test remains to be run.</p>
 <p><b>More names.</b> At 500 names the inverse-Wishart needs a factor model behind it. <i>Weights in Motion</i> already keeps X, F and Δ apart for the solver; the prior would go on the factor covariance and the specific variances.</p>
 <p><b>The band inside the optimiser.</b> Lab C2 decides whether to trade after solving. The multi-period problem of <i>Weights in Motion</i> could carry the uncertainty and the cost together.</p>
 <p><b>Real returns.</b> <code>hdb.q</code> is ready for the daily bars. With real data there is no truth to score against, so the comparison becomes predictive: which model assigned the next month the higher probability.</p>
@@ -322,7 +322,9 @@ q).bp.POL!x 0                             / net; turnover; bp; weeks; gross</pre
 <!--R paper|Haario, H., Saksman, E. & Tamminen, J. (2001). An Adaptive Metropolis Algorithm. <i>Bernoulli</i> 7(2), 223–242.-->
 <!--R paper|Stellato, B., Banjac, G., Goulart, P., Bemporad, A. & Boyd, S. (2020). OSQP: An Operator Splitting Solver for Quadratic Programs. <i>Mathematical Programming Computation</i> 12, 637–672.-->
 <div class="refgroup">Companions</div>
-<!--R companion|<a href="https://rohanshiloh.github.io/port-opt-stack/">Weights in Motion</a>: the optimiser, and the OSQP shim used here.-->
+<!--R part I|<a href="https://rohanshiloh.github.io/port-opt-stack/">Weights in Motion</a>: the optimiser, and the OSQP shim used here.-->
+<!--R part III|<a href="https://rohanshiloh.github.io/hmm-portfolio/">Weights with a Hidden State</a>: regime-switching portfolios with hidden Markov models.-->
+<!--R part IV|<a href="https://rohanshiloh.github.io/bayes-hmm/">Bayesian Weights with a Hidden State</a>: Gibbs sampling and FFBS for regime portfolios, on real returns.-->
 <!--R companion|<a href="https://rohanshiloh.github.io/mcmc-metropolis-hastings/">Markov Chain Monte Carlo, Chapter One</a>: Metropolis–Hastings, and <code>.mc.am</code> (Lab B5).-->
 <!--R companion|<a href="https://rohanshiloh.github.io/exec-tca-stack/">Anatomy of a Fill</a>: the square-root impact that Lab C2 charges.-->
 </div>

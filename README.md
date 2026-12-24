@@ -1,11 +1,22 @@
 # Weights with Error Bars
 
-**Bayesian Portfolios in q/KDB+**, a companion to [Weights in Motion](https://rohanshiloh.github.io/port-opt-stack/).
+**Bayesian Portfolios in q/KDB+**, Part II of the Weights Quartet.
 
 *Weights in Motion* takes the expected returns μ and the covariance Σ as known and has OSQP return one set of
 weights. Here both are estimated, the uncertainty is carried through to the weights, and every position gets an error bar.
 
 **Read it:** <https://rohanshiloh.github.io/bayes-portfolio/>
+
+## The Weights Quartet
+
+Four papers on portfolios in q/KDB+. This repo is Part II.
+
+| | Paper | What it adds | Repo |
+|---|---|---|---|
+| I | [Weights in Motion](https://rohanshiloh.github.io/port-opt-stack/) | intraday optimisation on OSQP, re-solved as fills arrive | [port-opt-stack](https://github.com/rohanshiloh/port-opt-stack) |
+| II | [Weights with Error Bars](https://rohanshiloh.github.io/bayes-portfolio/) | Bayesian estimates of returns and covariance, and error bars on the weights | [bayes-portfolio](https://github.com/rohanshiloh/bayes-portfolio) |
+| III | [Weights with a Hidden State](https://rohanshiloh.github.io/hmm-portfolio/) | regime-switching portfolios with hidden Markov models | [hmm-portfolio](https://github.com/rohanshiloh/hmm-portfolio) |
+| IV | [Bayesian Weights with a Hidden State](https://rohanshiloh.github.io/bayes-hmm/) | a Bayesian HMM sampled by Gibbs and FFBS, on Ken French's daily returns | [bayes-hmm](https://github.com/rohanshiloh/bayes-hmm) |
 
 ## Run it
 
